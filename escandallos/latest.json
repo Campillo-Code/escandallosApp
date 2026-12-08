@@ -1,11 +1,11 @@
 {
-  "version": "1.5.0",
-  "notes": "Actualización a v1.5.0",
-  "pub_date": "2026-12-08T15:51:28Z",
+  "version": "1.5.1",
+  "notes": "Actualización a v1.5.1",
+  "pub_date": "2026-12-08T16:04:40Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSa214N2ZvSWhsK1ZFQXZVZTNzckFNamt3Zk5Sa2wvc3FsTmkzVEtIcERDdEtRUFlKdXR6OWp6cUNNUXhkbmhzZWtnZ3dOTVY0M2tYQzlwQ0hubEc1ejU3Z1Fpb01SMWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ1MDc3CWZpbGU6Y29uLXNhem9uLWdlc3Rpb25fMS41LjBfeDY0LXNldHVwLmV4ZQp6ekdnSHU4My9SWXNxdW53V2pQTWQydXkzOS9pQWduL0QwNnZwZmdyRzQ3Ulc1c0VrVVhsQlM5VVhKTnF2dVhpc0x5Y05QWUdGc3VEbEwybSswVTdCUT09Cg==",
-      "url": "https://github.com/Campillo-Code/escandallosApp/releases/download/v1.5.0/con-sazon-gestion_1.5.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSa214N2ZvSWhsK1prbERnM3ArZWhCeHA0QXZnaTk0RXdBWStORmdQYWhibHJzUW8zQ3hUK0hZRDB0Nnl1M3FKWnk3c3pQVXZxYkNrdjNVcERKeTY5cHcrUUtURUU3T0E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ1ODcxCWZpbGU6Y29uLXNhem9uLWdlc3Rpb25fMS41LjFfeDY0LXNldHVwLmV4ZQo5UGh0bmo1OU40clZmdXZFQ0hheHQ3ZzhEWnhmNDJhTGJYNUpYTWFJenRmd1lJalppcnpFU3k1aTgvbzhBeTl5OXhNOWJNT08wcExlLzB5VklsdUlCQT09Cg==",
+      "url": "https://github.com/Campillo-Code/escandallosApp/releases/download/v1.5.1/con-sazon-gestion_1.5.1_x64-setup.exe"
     }
   }
 }
