@@ -653,13 +653,14 @@ export default function Caja() {
                     <label className="block text-sm font-medium text-gray-700 mb-2">Selecciona plato</label>
                     {platos.length === 0 ? (
                       <p className="text-xs text-orange-500">No hay platos en esta categoría. Añádelos en Precios Caja → Platos.</p>
-                    ) : platosVisibles.length === 0 && busquedaPlato ? (
-                      <p className="text-xs text-gray-400 py-2">Sin resultados para «{busquedaPlato}»</p>
                     ) : (
                       <>
                       <div className="mb-2">
                         <SearchBar value={busquedaPlato} onChange={setBusquedaPlato} placeholder="Buscar plato..." />
                       </div>
+                      {platosVisibles.length === 0 ? (
+                        <p className="text-xs text-gray-400 py-2">Sin resultados para «{busquedaPlato}» — borra la búsqueda para ver todos</p>
+                      ) : (
                       <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                         {platosVisibles.map((p) => {
                           const fotoUrl = p.foto || null;
@@ -690,6 +691,7 @@ export default function Caja() {
                           );
                         })}
                       </div>
+                      )}
                       </>
                     )}
                   </div>
