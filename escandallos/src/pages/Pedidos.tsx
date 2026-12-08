@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ShoppingCart, Check, X, Plus, Trash2, CreditCard, Pencil } from "lucide-react";
+import { ShoppingCart, X, Plus, Trash2, CreditCard, Pencil, Banknote } from "lucide-react";
 import SearchableSelect from "../components/SearchableSelect";
 import DateInput from "../components/DateInput";
 
@@ -15,6 +15,8 @@ interface WhatsappPedido {
   estado: string;
   motivo_cancelacion: string | null;
   fecha_entrega: string | null;
+  adelanto_importe: number;
+  adelanto_fecha: string | null;
   created_at: string;
 }
 
@@ -52,17 +54,16 @@ interface PlatoCaja {
 
 export default function Pedidos() {
   const [pedidos, setPedidos] = useState<WhatsappPedido[]>([]);
-  const [filtroEstado, setFiltroEstado] = useState<string>("pendiente");
+  const [filtroEstado, setFiltroEstado] = useState<string>("confirmado");
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
   const [loading, setLoading] = useState(true);
   const [pedidoExpandido, setPedidoExpandido] = useState<number | null>(null);
-  const [motivoCancel, setMotivoCancel] = useState<number | null>(null);
-  const [motivoText, setMotivoText] = useState("");
-  const [pedidoCount, setPedidoCount] = useState(0);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const prevCountRef = useRef(0);
+  const [showAdelanto, setShowAdelanto] = useState<WhatsappPedido | null>(null);
+  const [adelantoImporte, setAdelantoImporte] = useState("");
+  const [adelantoFecha, setAdelantoFecha] = useState("");
+  const [adelantoPago, setAdelantoPago] = useState<"efectivo" | "tarjeta">("efectivo");
 
   // Formulario nuevo pedido
   const [showForm, setShowForm] = useState(false);
@@ -92,12 +93,6 @@ export default function Pedidos() {
       // Filtrar por fechas
       if (fechaDesde) filtrados = filtrados.filter(p => p.created_at >= fechaDesde);
       if (fechaHasta) filtrados = filtrados.filter(p => p.created_at <= fechaHasta + " 23:59");
-      const newCount = data.filter(p => p.estado === "pendiente").length;
-      if (newCount > prevCountRef.current && prevCountRef.current > 0 && audioRef.current) {
-        audioRef.current.play().catch(() => {});
-      }
-      prevCountRef.current = newCount;
-      setPedidoCount(newCount);
       setPedidos(filtrados);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
@@ -134,30 +129,42 @@ export default function Pedidos() {
     return () => { cancelado = true; };
   }, [formFechaEntrega]);
 
-  useEffect(() => {
-    audioRef.current = new Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbsGczIj2NysaRXS4cXJ3P2rBnMyI9jcrGkV0uHFydz9qwZzMiPY3KxpFdLhxcnc/asGczIj2NysaRXS4cXJ3P2rBnMyI9jcrGkV0uHFydz9qwZzMiPY3KxpFdLhxcnc/asGczIj0=");
-  }, []);
-
-  const handleConfirm = async (id: number) => {
-    try {
-      await invoke("update_whatsapp_pedido_estado", { id, estado: "confirmado", motivo: null });
-      loadPedidos();
-    } catch (e) { alert("Error: " + e); }
+  const openAdelanto = (p: WhatsappPedido) => {
+    const restante = p.total - (Number(p.adelanto_importe) || 0);
+    setAdelantoImporte((restante / 2).toFixed(2));
+    setAdelantoFecha(hoyISO());
+    setAdelantoPago("efectivo");
+    setShowAdelanto(p);
   };
 
-  const handleCancel = async (id: number) => {
-    setMotivoCancel(id);
-    setMotivoText("");
-  };
-
-  const confirmCancel = async () => {
-    if (motivoCancel === null) return;
+  const confirmarAdelanto = async () => {
+    if (!showAdelanto) return;
+    const importe = parseFloat(adelantoImporte.replace(",", "."));
+    const restante = showAdelanto.total - (Number(showAdelanto.adelanto_importe) || 0);
+    if (isNaN(importe) || importe <= 0) { alert("Introduce un importe válido"); return; }
+    if (importe > restante + 0.001) { alert(`El importe no puede superar el resto pendiente (${restante.toFixed(2)} €)`); return; }
     try {
-      await invoke("update_whatsapp_pedido_estado", { id: motivoCancel, estado: "cancelado", motivo: motivoText || null });
-      setMotivoCancel(null);
-      setMotivoText("");
+      await invoke("create_caja_ticket", {
+        input: {
+          items: [{
+            categoria: "Encargo",
+            descripcion: `Adelanto ${showAdelanto.nombre_cliente || showAdelanto.telefono}`,
+            cantidad: 1,
+            precio_unitario: importe,
+            subtotal: importe,
+            iva_porcentaje: 10,
+          }],
+          total: importe,
+          notas: `Adelanto de encargo${showAdelanto.nombre_cliente ? " — " + showAdelanto.nombre_cliente : ""}`,
+          metodo_pago: adelantoPago,
+          tipo: "encargo",
+          fecha: adelantoFecha,
+        },
+      });
+      await invoke("registrar_adelanto_pedido", { id: showAdelanto.id, importe, fecha: adelantoFecha });
+      setShowAdelanto(null);
       loadPedidos();
-    } catch (e) { alert("Error: " + e); }
+    } catch (e) { alert("Error al registrar el adelanto: " + e); }
   };
 
   const handleDelete = async (id: number) => {
@@ -170,15 +177,31 @@ export default function Pedidos() {
 
   const handleCobrar = async (pedido: WhatsappPedido) => {
     try {
+      const adelanto = Number(pedido.adelanto_importe) || 0;
+      let items = getItems(pedido.items);
+      let total = pedido.total;
+      if (adelanto > 0) {
+        const resto = pedido.total - adelanto;
+        if (!confirm(
+          `Este encargo ya tiene un adelanto de ${adelanto.toFixed(2)} €${pedido.adelanto_fecha ? ` (pagado el ${pedido.adelanto_fecha})` : ""}.\n\nSe cobrará el RESTO: ${resto.toFixed(2)} €.\n¿Continuar?`
+        )) return;
+        items = [...items, {
+          categoria: "Encargo",
+          descripcion: `− Adelanto cobrado${pedido.adelanto_fecha ? ` (abonado el ${pedido.adelanto_fecha})` : ""}`,
+          cantidad: 1,
+          precio_unitario: -adelanto,
+          subtotal: -adelanto,
+          iva_porcentaje: 10,
+        }];
+        total = resto;
+      }
       await invoke("update_whatsapp_pedido_estado", { id: pedido.id, estado: "cobrado", motivo: null });
-      // Guardar datos del pedido para que la caja los cargue
-      const items = getItems(pedido.items);
       localStorage.setItem("pedido_cobrar", JSON.stringify({
         pedidoId: pedido.id,
         nombre: pedido.nombre_cliente,
         telefono: pedido.telefono,
         items,
-        total: pedido.total,
+        total,
         notas: pedido.notas,
         tipo: pedido.tipo || "pedido",
       }));
@@ -311,14 +334,9 @@ export default function Pedidos() {
 
   return (
     <div className="p-6">
-      <audio ref={audioRef} preload="auto" />
-
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
           <ShoppingCart size={28} /> Pedidos
-          {pedidoCount > 0 && (
-            <span className="ml-2 bg-red-500 text-white text-sm font-bold px-2 py-0.5 rounded-full animate-pulse">{pedidoCount} nuevos</span>
-          )}
         </h2>
         <button onClick={() => { setShowForm(true); setFormFechaEntrega(hoyISO()); setEditandoId(null); }} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
           <Plus size={18} /> Nuevo Pedido
@@ -331,7 +349,7 @@ export default function Pedidos() {
           <div>
             <label className="block text-xs text-gray-500 mb-1">Estado</label>
             <div className="flex gap-1">
-              {[{ key: "pendiente", label: "Pendientes" }, { key: "confirmado", label: "Confirmados" }, { key: "cobrado", label: "Cobrados" }, { key: "cancelado", label: "Cancelados" }, { key: "todos", label: "Todos" }].map(f => (
+              {[{ key: "confirmado", label: "Confirmados" }, { key: "cobrado", label: "Cobrados" }, { key: "cancelado", label: "Cancelados" }, { key: "todos", label: "Todos" }].map(f => (
                 <button key={f.key} onClick={() => setFiltroEstado(f.key)}
                   className={`px-2 py-1 rounded text-xs font-medium ${filtroEstado === f.key ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
                   {f.label}
@@ -389,6 +407,11 @@ export default function Pedidos() {
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${getColorByEstado(pedido.estado)}`}>
                         {pedido.estado}
                       </span>
+                      {Number(pedido.adelanto_importe) > 0 && (
+                        <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700" title="Adelanto ya pagado">
+                          ⏩ {Number(pedido.adelanto_importe).toFixed(2)} €{pedido.adelanto_fecha ? ` (${pedido.adelanto_fecha})` : ""}
+                        </span>
+                      )}
                       {pedido.tipo === "manual" && (
                         <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">📝 Manual</span>
                       )}
@@ -407,20 +430,14 @@ export default function Pedidos() {
                         <Pencil size={14} />
                       </button>
                     )}
-                    {pedido.estado === "pendiente" && (
-                      <div className="flex gap-1">
-                        <button onClick={(e) => { e.stopPropagation(); handleConfirm(pedido.id); }}
-                          className="p-1.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200" title="Confirmar">
-                          <Check size={14} />
-                        </button>
-                        <button onClick={(e) => { e.stopPropagation(); handleCancel(pedido.id); }}
-                          className="p-1.5 bg-red-100 text-red-700 rounded-lg hover:bg-red-200" title="Cancelar">
-                          <X size={14} />
-                        </button>
-                      </div>
-                    )}
                     {pedido.estado === "confirmado" && (
                       <div className="flex gap-1">
+                        {pedido.tipo === "encargo" && (
+                          <button onClick={(e) => { e.stopPropagation(); openAdelanto(pedido); }}
+                            className="p-1.5 bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200" title="Registrar adelanto">
+                            <Banknote size={14} />
+                          </button>
+                        )}
                         <button onClick={(e) => { e.stopPropagation(); handleCobrar(pedido); }}
                           className="p-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200" title="Cobrar">
                           <CreditCard size={14} />
@@ -478,6 +495,11 @@ export default function Pedidos() {
                     {pedido.notas && <p className="mt-2 text-xs text-gray-400 italic">📝 {pedido.notas}</p>}
                     {pedido.motivo_cancelacion && <p className="mt-2 text-xs text-red-500 italic">❌ Motivo cancelación: {pedido.motivo_cancelacion}</p>}
                     <div className="text-xs text-gray-400 mt-1">Tel: {pedido.telefono}</div>
+                    {Number(pedido.adelanto_importe) > 0 && (
+                      <div className="text-xs text-amber-700 mt-1 font-medium">
+                        ⏩ Adelanto: {Number(pedido.adelanto_importe).toFixed(2)} €{pedido.adelanto_fecha ? ` pagado el ${pedido.adelanto_fecha}` : ""} · Resto por cobrar: {(pedido.total - Number(pedido.adelanto_importe)).toFixed(2)} €
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -486,16 +508,44 @@ export default function Pedidos() {
         )}
       </div>
 
-      {/* Modal cancelación */}
-      {motivoCancel !== null && (
+      {/* Modal Adelanto */}
+      {showAdelanto && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-            <h3 className="text-lg font-semibold mb-4">Cancelar pedido</h3>
-            <textarea value={motivoText} onChange={(e) => setMotivoText(e.target.value)}
-              placeholder="Motivo de cancelación (opcional)..." className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm h-20 mb-4" />
+            <h3 className="text-lg font-semibold mb-1">Adelanto de encargo</h3>
+            <p className="text-sm text-gray-500 mb-4">
+              {showAdelanto.nombre_cliente || showAdelanto.telefono} · Total {showAdelanto.total.toFixed(2)} €
+              {Number(showAdelanto.adelanto_importe) > 0 && <> · Ya adelantado {Number(showAdelanto.adelanto_importe).toFixed(2)} €</>}
+            </p>
+            <div className="space-y-3 mb-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Importe a abonar (€)</label>
+                <input type="number" step="0.01" min="0" value={adelantoImporte}
+                  onChange={(e) => setAdelantoImporte(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2" autoFocus />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Fecha de pago</label>
+                <DateInput value={adelantoFecha} onChange={setAdelantoFecha} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Método de pago</label>
+                <div className="flex gap-2">
+                  {[{ k: "efectivo", l: "Efectivo" }, { k: "tarjeta", l: "Tarjeta" }].map(m => (
+                    <button key={m.k} type="button" onClick={() => setAdelantoPago(m.k as "efectivo" | "tarjeta")}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium ${adelantoPago === m.k ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 border"}`}>
+                      {m.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500 mb-4">
+              Se creará un ticket con fecha {adelantoFecha}: aparecerá en los ingresos de ese día y el resto se cobrará al entregar.
+            </p>
             <div className="flex gap-3 justify-end">
-              <button onClick={() => setMotivoCancel(null)} className="px-4 py-2 border rounded-lg hover:bg-gray-50">Volver</button>
-              <button onClick={confirmCancel} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Cancelar pedido</button>
+              <button onClick={() => setShowAdelanto(null)} className="px-4 py-2 border rounded-lg hover:bg-gray-50">Volver</button>
+              <button onClick={confirmarAdelanto} className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700">Registrar adelanto</button>
             </div>
           </div>
         </div>

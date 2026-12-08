@@ -3444,6 +3444,8 @@ pub struct CajaTicketInput {
     pub notas: Option<String>,
     pub metodo_pago: Option<String>,
     pub tipo: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -3575,7 +3577,7 @@ async fn get_caja_tickets_con_ventas(fecha_desde: Option<String>, fecha_hasta: O
 async fn create_caja_ticket(input: CajaTicketInput) -> Result<i64, String> {
     let pool = &db::get_pool();
     let now = chrono::Local::now();
-    let fecha = now.format("%Y-%m-%d").to_string();
+    let fecha = input.fecha.clone().filter(|f| !f.is_empty()).unwrap_or_else(|| now.format("%Y-%m-%d").to_string());
     let hora = now.format("%H:%M:%S").to_string();
     let items_json = serde_json::to_string(&input.items).map_err(|e| e.to_string())?;
 
@@ -3784,13 +3786,15 @@ pub struct WhatsappPedido {
     pub estado: String,
     pub motivo_cancelacion: Option<String>,
     pub fecha_entrega: Option<String>,
+    pub adelanto_importe: f64,
+    pub adelanto_fecha: Option<String>,
     pub created_at: String,
 }
 
 #[tauri::command]
 async fn get_whatsapp_pedidos(estado: Option<String>) -> Result<Vec<WhatsappPedido>, String> {
     let pool = &db::get_pool();
-    let base_sql = "SELECT id, telefono, nombre_cliente, CAST(items AS CHAR) AS items, CAST(total AS DOUBLE) AS total, notas, tipo, estado, motivo_cancelacion, DATE_FORMAT(fecha_entrega, '%Y-%m-%d') AS fecha_entrega, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at FROM whatsapp_pedidos";
+    let base_sql = "SELECT id, telefono, nombre_cliente, CAST(items AS CHAR) AS items, CAST(total AS DOUBLE) AS total, notas, tipo, estado, motivo_cancelacion, DATE_FORMAT(fecha_entrega, '%Y-%m-%d') AS fecha_entrega, CAST(adelanto_importe AS DOUBLE) AS adelanto_importe, DATE_FORMAT(adelanto_fecha, '%Y-%m-%d') AS adelanto_fecha, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at FROM whatsapp_pedidos";
     let sql = match &estado {
         Some(_) => format!("{} WHERE estado = ? ORDER BY created_at DESC", base_sql),
         None => format!("{} ORDER BY created_at DESC", base_sql),
@@ -3812,6 +3816,8 @@ async fn get_whatsapp_pedidos(estado: Option<String>) -> Result<Vec<WhatsappPedi
             estado: r.try_get("estado").unwrap_or("pendiente".to_string()),
             motivo_cancelacion: r.try_get("motivo_cancelacion").ok().flatten(),
             fecha_entrega: r.try_get("fecha_entrega").ok().flatten(),
+            adelanto_importe: r.try_get::<f64, _>("adelanto_importe").unwrap_or(0.0),
+            adelanto_fecha: r.try_get("adelanto_fecha").ok().flatten(),
             created_at: r.try_get("created_at").unwrap_or_default(),
         }
     }).collect();
@@ -3839,7 +3845,7 @@ async fn update_whatsapp_pedido_estado(id: i64, estado: String, motivo: Option<S
 async fn get_whatsapp_pedidos_nuevos() -> Result<Vec<WhatsappPedido>, String> {
     let pool = &db::get_pool();
     let rows = sqlx::query(
-        "SELECT id, telefono, nombre_cliente, CAST(items AS CHAR) AS items, CAST(total AS DOUBLE) AS total, notas, tipo, estado, motivo_cancelacion, DATE_FORMAT(fecha_entrega, '%Y-%m-%d') AS fecha_entrega, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at FROM whatsapp_pedidos WHERE estado = 'pendiente' ORDER BY created_at DESC"
+        "SELECT id, telefono, nombre_cliente, CAST(items AS CHAR) AS items, CAST(total AS DOUBLE) AS total, notas, tipo, estado, motivo_cancelacion, DATE_FORMAT(fecha_entrega, '%Y-%m-%d') AS fecha_entrega, CAST(adelanto_importe AS DOUBLE) AS adelanto_importe, DATE_FORMAT(adelanto_fecha, '%Y-%m-%d') AS adelanto_fecha, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at FROM whatsapp_pedidos WHERE estado = 'pendiente' ORDER BY created_at DESC"
     ).fetch_all(pool).await.map_err(|e| e.to_string())?;
     let result: Vec<WhatsappPedido> = rows.iter().map(|r| {
         WhatsappPedido {
@@ -3853,6 +3859,8 @@ async fn get_whatsapp_pedidos_nuevos() -> Result<Vec<WhatsappPedido>, String> {
             estado: r.try_get("estado").unwrap_or("pendiente".to_string()),
             motivo_cancelacion: r.try_get("motivo_cancelacion").ok().flatten(),
             fecha_entrega: r.try_get("fecha_entrega").ok().flatten(),
+            adelanto_importe: r.try_get::<f64, _>("adelanto_importe").unwrap_or(0.0),
+            adelanto_fecha: r.try_get("adelanto_fecha").ok().flatten(),
             created_at: r.try_get("created_at").unwrap_or_default(),
         }
     }).collect();
@@ -3886,6 +3894,15 @@ async fn create_whatsapp_pedido_manual(input: PedidoManualInput) -> Result<i64, 
     .bind(&input.fecha_entrega)
     .execute(pool).await.map_err(|e| e.to_string())?;
     Ok(result.last_insert_id() as i64)
+}
+
+#[tauri::command]
+async fn registrar_adelanto_pedido(id: i64, importe: f64, fecha: String) -> Result<(), String> {
+    let pool = &db::get_pool();
+    sqlx::query("UPDATE whatsapp_pedidos SET adelanto_importe = COALESCE(adelanto_importe, 0) + ?, adelanto_fecha = ? WHERE id = ?")
+        .bind(importe).bind(&fecha).bind(id)
+        .execute(pool).await.map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -4982,6 +4999,7 @@ pub fn run() {
             get_whatsapp_pedidos_nuevos,
             create_whatsapp_pedido_manual,
             update_whatsapp_pedido_manual,
+            registrar_adelanto_pedido,
             delete_whatsapp_pedido,
             get_whatsapp_conversaciones,
             get_whatsapp_messages,

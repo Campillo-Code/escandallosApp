@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ShoppingCart, Trash2, X, Clock, TrendingUp, FileText, Printer } from "lucide-react";
+import SearchBar from "../components/SearchBar";
 
 interface CajaCategoria {
   id: number;
@@ -57,6 +58,7 @@ export default function Caja() {
   const [platos, setPlatos] = useState<PlatoCaja[]>([]);
   const [ticket, setTicket] = useState<TicketItem[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [busquedaPlato, setBusquedaPlato] = useState("");
   const [selectedCategoria, setSelectedCategoria] = useState<CajaCategoria | null>(null);
   const [selectedPlato, setSelectedPlato] = useState<number>(0);
   const [cantidad, setCantidad] = useState(1);
@@ -153,6 +155,7 @@ export default function Caja() {
   const openAddModal = async (cat: CajaCategoria) => {
     setSelectedCategoria(cat);
     setSelectedPlato(0);
+    setBusquedaPlato("");
     setCantidad(1);
     setMenuPrimero(0);
     setMenuSegundo(0);
@@ -169,6 +172,10 @@ export default function Caja() {
       loadPlatos(cat.id);
     }
   };
+
+  const platosVisibles = platos.filter(p =>
+    !busquedaPlato || p.nombre.toLowerCase().includes(busquedaPlato.toLowerCase())
+  );
 
   const getPrecio = () => {
     if (!selectedCategoria) return 0;
@@ -646,9 +653,15 @@ export default function Caja() {
                     <label className="block text-sm font-medium text-gray-700 mb-2">Selecciona plato</label>
                     {platos.length === 0 ? (
                       <p className="text-xs text-orange-500">No hay platos en esta categoría. Añádelos en Precios Caja → Platos.</p>
+                    ) : platosVisibles.length === 0 && busquedaPlato ? (
+                      <p className="text-xs text-gray-400 py-2">Sin resultados para «{busquedaPlato}»</p>
                     ) : (
+                      <>
+                      <div className="mb-2">
+                        <SearchBar value={busquedaPlato} onChange={setBusquedaPlato} placeholder="Buscar plato..." />
+                      </div>
                       <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
-                        {platos.map((p) => {
+                        {platosVisibles.map((p) => {
                           const fotoUrl = p.foto || null;
                           const isSelected = selectedPlato === p.id;
                           return (
@@ -677,6 +690,7 @@ export default function Caja() {
                           );
                         })}
                       </div>
+                      </>
                     )}
                   </div>
 

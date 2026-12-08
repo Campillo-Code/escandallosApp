@@ -378,6 +378,14 @@ async fn run_migrations(pool: &MySqlPool) {
         println!("ALTER TABLE whatsapp_pedidos ADD tipo/motivo/fecha_entrega completed");
     }
 
+    let check_adelanto: Option<(String,)> = sqlx::query_as(
+        "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'whatsapp_pedidos' AND COLUMN_NAME = 'adelanto_importe'"
+    ).fetch_optional(pool).await.unwrap_or(None);
+    if check_adelanto.is_none() {
+        let _ = sqlx::query("ALTER TABLE whatsapp_pedidos ADD COLUMN adelanto_importe DECIMAL(10,2) NOT NULL DEFAULT 0, ADD COLUMN adelanto_fecha DATE NULL AFTER adelanto_importe").execute(pool).await;
+        println!("ALTER TABLE whatsapp_pedidos ADD adelanto_importe/adelanto_fecha completed");
+    }
+
     // CAJA: Add metodo_pago to caja_tickets if not exists
     let check_mp: Option<(String,)> = sqlx::query_as(
         "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'caja_tickets' AND COLUMN_NAME = 'metodo_pago'"
