@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Plus, Trash2, X, Tag } from "lucide-react";
+import { Plus, Trash2, X, Tag, RefreshCw } from "lucide-react";
 import SearchBar from "../components/SearchBar";
 import SearchableSelect from "../components/SearchableSelect";
 import DatePicker, { registerLocale } from "react-datepicker";
 import { es } from "date-fns/locale/es";
 import "react-datepicker/dist/react-datepicker.css";
 import DateInput from "../components/DateInput";
-import { exportEtiquetaPDF, EtiquetaData } from "../lib/exports";
+import { exportEtiquetaPDF, exportEtiquetaRegeneracionPDF, EtiquetaData } from "../lib/exports";
 
 registerLocale("es", es);
 
@@ -188,6 +188,18 @@ export default function Produccion() {
     } catch (err) { alert("Error generando etiqueta: " + err); }
   };
 
+  const handleEtiquetaRegeneracion = async (prodId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const data = await invoke<EtiquetaData>("get_etiqueta_data", { produccionId: prodId });
+      if (!data.regeneracion || !data.regeneracion.trim()) {
+        alert("Esta receta no tiene definido el campo de regeneración en su escandallo.");
+        return;
+      }
+      await exportEtiquetaRegeneracionPDF(data.regeneracion, `etiqueta_regeneracion_${data.lote_producto}.pdf`);
+    } catch (err) { alert("Error generando etiqueta: " + err); }
+  };
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
@@ -363,6 +375,7 @@ export default function Produccion() {
                       <td className="px-4 py-3 text-sm text-gray-600">{p.responsable || "—"}</td>
                       <td className="px-4 py-3 text-sm text-right" onClick={e => e.stopPropagation()}>
                         <button onClick={(e) => handleEtiqueta(p.id, e)} className="text-green-600 hover:text-green-800 mr-2" title="Guardar etiqueta"><Tag size={15} /></button>
+                        <button onClick={(e) => handleEtiquetaRegeneracion(p.id, e)} className="text-blue-500 hover:text-blue-700 mr-2" title="Etiqueta de regeneración"><RefreshCw size={15} /></button>
                         <button onClick={() => { setRestaurarStock(true); setDeleteTarget(p); }} className="text-red-600 hover:text-red-800"><Trash2 size={15} /></button>
                       </td>
                     </tr>

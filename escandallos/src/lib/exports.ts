@@ -657,6 +657,7 @@ export interface EtiquetaData {
   ingredientes: string[];
   alergenos: string[];
   conservacion: string | null;
+  regeneracion: string | null;
   responsable: string | null;
 }
 
@@ -1317,4 +1318,8 @@ async function etiquetaAvisoPDF(titulo: string, texto: string, fileName: string,
       console.warn("No se pudo abrir el PDF automáticamente:", e);
     }
   }
+}
+
+export async function exportEtiquetaRegeneracionPDF(regeneracion: string, fileName: string = "etiqueta_regeneracion.pdf") {
+  await etiquetaAvisoPDF("REGENERACIÓN", regeneracion, fileName);
 }

@@ -3,8 +3,8 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { invoke } from "@tauri-apps/api/core";
-import { Pencil, Trash2, Plus, X, ChevronLeft, FileText } from "lucide-react";
-import { exportRecetaPDF } from "../lib/exports";
+import { Pencil, Trash2, Plus, X, ChevronLeft, FileText, RefreshCw } from "lucide-react";
+import { exportRecetaPDF, exportEtiquetaRegeneracionPDF } from "../lib/exports";
 import SearchBar from "../components/SearchBar";
 import SearchableSelect from "../components/SearchableSelect";
 import { getAlergenoLabel, getAlergenoColor } from "../lib/alergenos";
@@ -1167,6 +1167,19 @@ export default function Recetas() {
               >
                 <FileText size={16} />
                 Exportar PDF
+              </button>
+              <button
+                onClick={() => {
+                  if (selectedReceta.regeneracion) {
+                    exportEtiquetaRegeneracionPDF(selectedReceta.regeneracion, `etiqueta_regeneracion_${selectedReceta.nombre.replace(/\s+/g, "_")}.pdf`);
+                  }
+                }}
+                disabled={!selectedReceta.regeneracion}
+                title={selectedReceta.regeneracion ? "Generar etiqueta con el texto de regeneración del escandallo" : "Sin regeneración definida en el escandallo"}
+                className="flex items-center gap-2 border border-blue-500 text-blue-600 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition-colors text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <RefreshCw size={16} />
+                Etiqueta regeneración
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">

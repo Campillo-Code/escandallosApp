@@ -3152,6 +3152,7 @@ pub struct EtiquetaData {
     pub ingredientes: Vec<String>,
     pub alergenos: Vec<String>,
     pub conservacion: Option<String>,
+    pub regeneracion: Option<String>,
     pub responsable: Option<String>,
 }
 
@@ -3190,6 +3191,11 @@ async fn get_etiqueta_data(produccion_id: i64) -> Result<EtiquetaData, String> {
         "SELECT conservacion FROM fichas_tecnicas WHERE receta_id = ?"
     ).bind(prod.receta_id).fetch_optional(pool).await.map_err(|e| e.to_string())?;
 
+    // Regeneracion del escandallo (recetas)
+    let regeneracion: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT regeneracion FROM recetas WHERE id = ?"
+    ).bind(prod.receta_id).fetch_optional(pool).await.map_err(|e| e.to_string())?;
+
     Ok(EtiquetaData {
         produccion_id: prod.id,
         receta_nombre: prod.receta_nombre.unwrap_or_default(),
@@ -3199,6 +3205,7 @@ async fn get_etiqueta_data(produccion_id: i64) -> Result<EtiquetaData, String> {
         ingredientes: ingredientes.into_iter().map(|(n,)| n).collect(),
         alergenos: all_alergenos,
         conservacion: conservacion.and_then(|(c,)| c),
+        regeneracion: regeneracion.and_then(|(r,)| r),
         responsable: prod.responsable,
     })
 }

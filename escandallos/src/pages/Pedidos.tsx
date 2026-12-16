@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ShoppingCart, X, Plus, Trash2, CreditCard, Pencil, Banknote } from "lucide-react";
 import SearchableSelect from "../components/SearchableSelect";
 import DateInput from "../components/DateInput";
+import SearchBar from "../components/SearchBar";
 
 interface WhatsappPedido {
   id: number;
@@ -56,6 +57,7 @@ export default function Pedidos() {
   const [pedidos, setPedidos] = useState<WhatsappPedido[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>("confirmado");
   const [filtroTipo, setFiltroTipo] = useState<string>("todos");
+  const [searchTerm, setSearchTerm] = useState("");
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
   const [loading, setLoading] = useState(true);
@@ -272,6 +274,16 @@ export default function Pedidos() {
 
   const formTotal = formItems.reduce((sum, item) => sum + (item.subtotal || 0), 0);
 
+  // Buscador: cliente, teléfono, notas o platos del pedido
+  const pedidosFiltrados = pedidos.filter(p => {
+    if (!searchTerm) return true;
+    const q = searchTerm.toLowerCase();
+    if ((p.nombre_cliente || "").toLowerCase().includes(q)) return true;
+    if ((p.telefono || "").toLowerCase().includes(q)) return true;
+    if ((p.notas || "").toLowerCase().includes(q)) return true;
+    return getItems(p.items).some(i => (i.descripcion || i.nombre || "").toLowerCase().includes(q));
+  });
+
   const nombrePlato = (id: number | null) => (id ? platos.find(p => p.id === id)?.nombre ?? null : null);
 
   const addItemMenu = () => {
@@ -376,6 +388,10 @@ export default function Pedidos() {
             <label className="block text-xs text-gray-500 mb-1">Hasta</label>
             <DateInput value={fechaHasta} onChange={setFechaHasta} />
           </div>
+          <div className="w-64">
+            <label className="block text-xs text-gray-500 mb-1">Buscar</label>
+            <SearchBar value={searchTerm} onChange={setSearchTerm} placeholder="Cliente, teléfono o plato..." />
+          </div>
           {(fechaDesde || fechaHasta) && (
             <button onClick={() => { setFechaDesde(""); setFechaHasta(""); }} className="text-xs text-blue-600 hover:underline">Limpiar</button>
           )}
@@ -386,13 +402,13 @@ export default function Pedidos() {
       <div className="space-y-3">
         {loading ? (
           <div className="text-center text-gray-500 py-8">Cargando...</div>
-        ) : pedidos.length === 0 ? (
+        ) : pedidosFiltrados.length === 0 ? (
           <div className="text-center text-gray-400 py-8">
             <ShoppingCart size={48} className="mx-auto mb-2 opacity-30" />
             <p>No hay pedidos con estos filtros</p>
           </div>
         ) : (
-          pedidos.map(pedido => {
+          pedidosFiltrados.map(pedido => {
             const items = getItems(pedido.items);
             const isExpanded = pedidoExpandido === pedido.id;
             return (
